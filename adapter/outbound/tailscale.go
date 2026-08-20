@@ -49,6 +49,14 @@ type Tailscale struct {
 	serverStarted bool
 
 	unregisterDNSResolver func()
+
+	inboundTarget   netip.Addr
+	inboundPorts    map[uint16]struct{}
+	advertiseRoutes []netip.Prefix
+	unregisterTCP   func()
+	unregisterUDP   func()
+	udpMu           sync.Mutex
+	udpSessions     map[inboundUDPSessionKey]*inboundUDPSession
 }
 
 type TailscaleOption struct {
@@ -64,6 +72,11 @@ type TailscaleOption struct {
 	AcceptRoutes           *bool  `proxy:"accept-routes,omitempty"`
 	ExitNode               string `proxy:"exit-node,omitempty"`
 	ExitNodeAllowLANAccess *bool  `proxy:"exit-node-allow-lan-access,omitempty"`
+
+	AllowInbound    bool     `proxy:"allow-inbound,omitempty"`
+	InboundTarget   string   `proxy:"inbound-target,omitempty"`
+	InboundPorts    []int    `proxy:"inbound-ports,omitempty"`
+	AdvertiseRoutes []string `proxy:"advertise-routes,omitempty"`
 }
 
 func init() {
@@ -115,6 +128,10 @@ func NewTailscale(option TailscaleOption) (*Tailscale, error) {
 	if _, err := buildTailscaleMaskedPrefs(option); err != nil {
 		return nil, err
 	}
+	inboundTarget, inboundPorts, advertiseRoutes, err := prepareTailscaleInbound(&option)
+	if err != nil {
+		return nil, err
+	}
 	if option.StateDir == "" {
 		option.StateDir = "tailscale"
 	}
@@ -139,10 +156,14 @@ func NewTailscale(option TailscaleOption) (*Tailscale, error) {
 			RoutingMark:  option.RoutingMark,
 			Prefer:       option.IPVersion,
 		}),
-		option:        option,
-		ctx:           ctx,
-		cancel:        cancel,
-		backendInitCh: make(chan struct{}),
+		option:          option,
+		ctx:             ctx,
+		cancel:          cancel,
+		backendInitCh:   make(chan struct{}),
+		inboundTarget:   inboundTarget,
+		inboundPorts:    inboundPorts,
+		advertiseRoutes: advertiseRoutes,
+		udpSessions:     make(map[inboundUDPSessionKey]*inboundUDPSession),
 	}
 	outbound.dialer = option.NewDialer(outbound.DialOptions())
 	outbound.server = &tsnet.Server{
@@ -198,6 +219,7 @@ func (t *Tailscale) start() error {
 			t.setBackendInitialized(err)
 			return
 		}
+		t.registerInbound()
 		go t.watchBackendState()
 	})
 	return t.startErr
@@ -330,6 +352,15 @@ func buildTailscaleMaskedPrefs(option TailscaleOption) (*ipn.MaskedPrefs, error)
 	if option.ExitNodeAllowLANAccess != nil && !tailscaleExitNodeNeedsStatus(option) {
 		mp.ExitNodeAllowLANAccess = *option.ExitNodeAllowLANAccess
 		mp.ExitNodeAllowLANAccessSet = true
+		changed = true
+	}
+	if len(option.AdvertiseRoutes) > 0 {
+		routes, err := parseAdvertiseRoutes(option.AdvertiseRoutes)
+		if err != nil {
+			return nil, err
+		}
+		mp.AdvertiseRoutes = routes
+		mp.AdvertiseRoutesSet = true
 		changed = true
 	}
 	if !changed {
@@ -469,6 +500,7 @@ func (t *Tailscale) Close() error {
 	if t.unregisterDNSResolver != nil {
 		t.unregisterDNSResolver()
 	}
+	t.closeInbound()
 	t.startOnce.Do(func() {
 		t.startErr = errors.New("tailscale outbound closed")
 	})

@@ -21,6 +21,11 @@ type TailscaleOption struct {
 	AcceptRoutes           *bool  `proxy:"accept-routes,omitempty"`
 	ExitNode               string `proxy:"exit-node,omitempty"`
 	ExitNodeAllowLANAccess *bool  `proxy:"exit-node-allow-lan-access,omitempty"`
+
+	AllowInbound    bool     `proxy:"allow-inbound,omitempty"`
+	InboundTarget   string   `proxy:"inbound-target,omitempty"`
+	InboundPorts    []int    `proxy:"inbound-ports,omitempty"`
+	AdvertiseRoutes []string `proxy:"advertise-routes,omitempty"`
 }
 
 func NewTailscale(option TailscaleOption) (*Tailscale, error) {
