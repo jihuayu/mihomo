@@ -1354,6 +1354,10 @@ proxies: # socks5
     # accept-routes: true # 是否接受 Tailnet 中发布的 subnet routes
     # exit-node: 100.64.0.1 # 使用指定 exit node，可填写节点 IP；也支持 auto:any
     # exit-node-allow-lan-access: true # 使用 exit node 时是否允许访问本地 LAN
+    # allow-inbound: true # 允许 tailnet 其他设备访问本机服务（SSH/RDP/Web/UDP），默认 false
+    # inbound-target: 127.0.0.1 # 入站转发目标，默认本机回环；本节点 IPv6 入站会自动改写为 ::1
+    # inbound-ports: [22, 3389] # 入站端口白名单，空或省略表示放行全部端口
+    # advertise-routes: ["192.168.1.0/24"] # 作为子网路由器发布局域网网段（fork tsnet 已启用 ProcessSubnets）
     # 当目标不在 Tailscale 路由内时，连接会直接报错，不会回退到直连；
     # 访问公网需要配置可用的 exit-node，或接受覆盖目标网段的 subnet routes。
     # 一个出站代理的标识。当值不为空时，将使用指定的 proxy 发出 Tailscale 控制面和 DERP/STUN 等连接
