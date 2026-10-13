@@ -376,6 +376,15 @@ type autoCloseProxyAdapter struct {
 	closeErr  error
 }
 
+// Preserve optional management interfaces through the lifetime wrapper.
+func TailscaleManagerFor(adapter C.ProxyAdapter) (C.TailscaleManager, bool) {
+	if wrapped, ok := adapter.(*autoCloseProxyAdapter); ok {
+		adapter = wrapped.ProxyAdapter
+	}
+	manager, ok := adapter.(C.TailscaleManager)
+	return manager, ok
+}
+
 func (p *autoCloseProxyAdapter) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Conn, err error) {
 	c, err := p.ProxyAdapter.DialContext(ctx, metadata)
 	if err != nil {

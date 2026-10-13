@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/component/ca"
@@ -46,7 +47,8 @@ type Tailscale struct {
 	backendInitCh   chan struct{}
 	backendInitErr  error
 
-	serverStarted bool
+	serverStarted   bool
+	managementReady atomic.Bool
 
 	unregisterDNSResolver func()
 }
@@ -199,6 +201,7 @@ func (t *Tailscale) start() error {
 			return
 		}
 		go t.watchBackendState()
+		t.managementReady.Store(true)
 	})
 	return t.startErr
 }
